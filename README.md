@@ -29,7 +29,7 @@
 1. Клонируйте репозиторий и перейдите в папку проекта:
 
    ```bash
-   git clone https://github.com/534188-create/tuna-sub-panel.git
+   git clone https://github.com/lesovoi53/tuna-sub-panel.git
    cd tuna-sub-panel
    ```
 
