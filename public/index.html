@@ -1,0 +1,836 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SubPanel — Управление VPN-подписками</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <!-- Экран загрузки -->
+  <div id="loading-view" class="center-screen">
+    <div class="spinner"></div>
+    <p class="muted">Загрузка панели...</p>
+  </div>
+
+  <!-- Экран входа -->
+  <div id="login-view" class="center-screen hidden">
+    <form id="login-form" class="card login-card">
+      <div class="brand-row">
+        <img src="/favicon.svg" alt="" class="brand-icon" />
+        <div>
+          <h1>SubPanel</h1>
+          <p class="muted">Административная панель подписок</p>
+        </div>
+      </div>
+      <div class="field hidden" id="login-username-field">
+        <label for="login-username">Логин</label>
+        <input
+          id="login-username"
+          type="text"
+          autocomplete="username"
+          placeholder="Введите логин"
+        />
+      </div>
+      <div class="field">
+        <label for="login-password">Пароль администратора</label>
+        <input
+          id="login-password"
+          type="password"
+          autocomplete="current-password"
+          placeholder="Введите пароль"
+          required
+        />
+      </div>
+      <p id="login-error" class="form-error hidden"></p>
+      <button type="submit" class="btn btn-primary btn-full" id="login-submit">
+        Войти
+      </button>
+    </form>
+  </div>
+
+  <!-- Основная панель -->
+  <div id="app-view" class="app-shell hidden">
+    <header class="topbar">
+      <div class="topbar-left">
+        <img src="/favicon.svg" alt="" class="brand-icon-sm" />
+        <span class="topbar-title">SubPanel</span>
+        <span class="badge badge-neutral" id="sub-prefix-badge">/sub</span>
+        <nav class="topbar-nav" aria-label="Разделы">
+          <button type="button" class="nav-tab active" data-nav="users" id="nav-users">
+            Пользователи
+          </button>
+          <button type="button" class="nav-tab" data-nav="routing" id="nav-routing">
+            Маршрутизация (для всех)
+            <span class="badge badge-neutral" id="nav-routing-count">0</span>
+          </button>
+        </nav>
+      </div>
+      <div class="topbar-actions">
+        <button type="button" class="btn btn-ghost" id="btn-open-replace">
+          Поиск и замена
+        </button>
+        <button type="button" class="btn btn-ghost" id="btn-open-backup">
+          Бэкап
+        </button>
+        <button type="button" class="btn btn-ghost" id="btn-open-settings">
+          Настройки подписки
+        </button>
+        <button type="button" class="btn btn-ghost" id="btn-logout">
+          Выйти
+        </button>
+      </div>
+    </header>
+
+    <main class="workspace" id="users-workspace">
+      <!-- Левая панель пользователей -->
+      <aside class="sidebar">
+        <div class="sidebar-header">
+          <button type="button" class="btn btn-primary btn-full" id="btn-new-user">
+            + Новый пользователь
+          </button>
+          <input
+            type="search"
+            id="user-search"
+            class="search-input"
+            placeholder="Поиск по имени, токену, заметке..."
+          />
+        </div>
+        <div id="users-list" class="users-list"></div>
+      </aside>
+
+      <!-- Правая рабочая область -->
+      <section class="content" id="content-area">
+        <div id="empty-state" class="empty-state card">
+          <h2>Выберите или создайте пользователя</h2>
+          <p class="muted">
+            Для каждого пользователя формируется уникальная ссылка на подписку.
+            Можно добавить профили <strong>любой схемы</strong>: <code>vless://</code>,
+            <code>hysteria2://</code>, <code>mierus://</code>, <code>anytls://</code>,
+            <code>rawline://add/...</code> или любой другой <code>protocol://...</code>.
+          </p>
+          <button type="button" class="btn btn-primary" id="btn-empty-new-user">
+            Создать первого пользователя
+          </button>
+        </div>
+
+        <div id="user-detail" class="hidden">
+          <!-- Карточка ссылки подписки -->
+          <div class="card sub-card">
+            <div class="card-header">
+              <div>
+                <h2 id="detail-user-title">Пользователь</h2>
+                <span id="detail-user-status" class="badge"></span>
+              </div>
+              <div class="btn-group">
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-qr-sub">
+                  QR-код
+                </button>
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-preview-sub">
+                  Предпросмотр
+                </button>
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-rotate-token">
+                  Перевыпустить токен
+                </button>
+              </div>
+            </div>
+
+            <div class="sub-url-box">
+              <code id="detail-sub-url" class="sub-url-text"></code>
+              <div class="btn-group">
+                <button type="button" class="btn btn-primary btn-sm" id="btn-copy-sub">
+                  Копировать ссылку
+                </button>
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-copy-sub-b64">
+                  Base64
+                </button>
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-copy-sub-xray">
+                  Xray JSON
+                </button>
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-copy-sub-singbox">
+                  Sing-box
+                </button>
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-copy-sub-clash">
+                  Clash YAML
+                </button>
+              </div>
+            </div>
+            <div class="stats-strip muted small" id="detail-user-stats"></div>
+          </div>
+
+          <!-- Параметры пользователя -->
+          <form id="user-edit-form" class="card">
+            <div class="card-header">
+              <h3>Параметры пользователя</h3>
+              <label class="switch-label">
+                <input type="checkbox" id="edit-is-active" />
+                <span>Подписка активна</span>
+              </label>
+            </div>
+
+            <div class="form-grid">
+              <div class="field">
+                <label for="edit-name">Имя пользователя *</label>
+                <input id="edit-name" type="text" required />
+              </div>
+              <div class="field">
+                <label for="edit-profile-title">Заголовок в клиенте (Profile-Title)</label>
+                <input id="edit-profile-title" type="text" placeholder="По умолчанию из настроек" />
+              </div>
+              <div class="field">
+                <label for="edit-token">Токен подписки</label>
+                <input id="edit-token" type="text" required pattern="[A-Za-z0-9_-]{8,128}" />
+              </div>
+              <div class="field">
+                <label for="edit-traffic">Лимит трафика в заголовке (ГБ, 0 = безлимит)</label>
+                <input id="edit-traffic" type="number" min="0" step="1" placeholder="0" />
+              </div>
+              <div class="field">
+                <label for="edit-max-devices">Лимит устройств X-Hwid (0 = безлимит)</label>
+                <input id="edit-max-devices" type="number" min="0" step="1" placeholder="0 (безлимит)" />
+              </div>
+              <div class="field">
+                <label for="edit-announce">Персональное объявление (Announce)</label>
+                <input
+                  id="edit-announce"
+                  type="text"
+                  placeholder="Пусто = авто за 3 дня или глобальное"
+                />
+              </div>
+              <div class="field field-full">
+                <label for="edit-expires">Срок действия (необязательно)</label>
+                <div class="expiry-row">
+                  <input id="edit-expires" type="datetime-local" />
+                  <div class="btn-group">
+                    <button type="button" class="btn btn-secondary btn-xs" data-add-days="30">+30 дн</button>
+                    <button type="button" class="btn btn-secondary btn-xs" data-add-days="90">+90 дн</button>
+                    <button type="button" class="btn btn-secondary btn-xs" data-add-days="365">+1 год</button>
+                    <button type="button" class="btn btn-ghost btn-xs" id="btn-clear-expires">Бессрочно</button>
+                  </div>
+                </div>
+              </div>
+              <div class="field field-full">
+                <label for="edit-note">Заметка (Telegram / комментарий)</label>
+                <input id="edit-note" type="text" placeholder="Необязательно" />
+              </div>
+            </div>
+
+            <div class="card-footer">
+              <button type="button" class="btn btn-danger btn-sm" id="btn-delete-user">
+                Удалить пользователя
+              </button>
+              <button type="submit" class="btn btn-primary btn-sm" id="btn-save-user">
+                Сохранить изменения
+              </button>
+            </div>
+          </form>
+
+          <!-- Ссылки пользователя -->
+          <div class="card">
+            <div class="card-header links-header">
+              <div>
+                <h3>Серверы и конфиги пользователя</h3>
+                <p class="muted small" id="links-counter">0 ссылок</p>
+              </div>
+              <div class="btn-group">
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-clone-links">
+                  Клонировать от...
+                </button>
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-export-links">
+                  Копировать все
+                </button>
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-clear-links">
+                  Очистить все
+                </button>
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-add-user-json">
+                  + JSON-профиль
+                </button>
+                <button type="button" class="btn btn-primary btn-sm" id="btn-add-links">
+                  + Добавить профили
+                </button>
+              </div>
+            </div>
+
+            <div class="filter-tabs" id="links-filter">
+              <button type="button" class="tab active" data-filter="all">Все</button>
+              <button type="button" class="tab" data-filter="active">Активные</button>
+              <button type="button" class="tab" data-filter="inactive">Отключённые</button>
+            </div>
+
+            <div class="routing-summary-bar" id="user-routing-summary">
+              <span class="muted small" id="user-routing-summary-text">
+                Общие ссылки маршрутизации: 0 активных
+              </span>
+              <button type="button" class="btn btn-ghost btn-xs" id="btn-goto-routing">
+                Настроить маршрутизацию →
+              </button>
+            </div>
+
+            <div id="links-list" class="links-list"></div>
+          </div>
+
+          <!-- Устройства пользователя (X-Hwid) -->
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3>Устройства (X-Hwid)</h3>
+                <p class="muted small" id="devices-counter">0 устройств</p>
+              </div>
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-clear-devices">
+                Сбросить все устройства
+              </button>
+            </div>
+            <div id="devices-list" class="devices-list"></div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Раздел единой маршрутизации для всех пользователей -->
+    <section class="content hidden" id="routing-workspace">
+      <div class="card">
+        <div class="card-header links-header">
+          <div>
+            <h2>Ссылки маршрутизации (единые для всех пользователей)</h2>
+            <p class="muted small" id="routing-counter">0 профилей</p>
+          </div>
+          <div class="btn-group">
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-export-routing">
+              Копировать все
+            </button>
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-clear-routing">
+              Очистить все
+            </button>
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-add-routing-json">
+              + JSON-профиль
+            </button>
+            <button type="button" class="btn btn-primary btn-sm" id="btn-add-routing">
+              + Добавить маршрутизацию
+            </button>
+          </div>
+        </div>
+
+        <div class="routing-info-box">
+          <div>
+            <strong>Общие правила и конфиги для каждого активного пользователя.</strong>
+            <div class="muted small">
+              Любые активные ссылки из этого списка (например, <code>rawline://add/...</code>
+              с <code>xrayfullconfig</code> / балансировщиками / правилами или любые другие схемы)
+              автоматически попадают в подписку всех пользователей.
+            </div>
+          </div>
+          <div class="routing-position-control">
+            <label for="routing-position-select" class="small muted">Позиция в подписке</label>
+            <select id="routing-position-select">
+              <option value="after">В конце (после серверов пользователя)</option>
+              <option value="before">В начале (до серверов пользователя)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="filter-tabs" id="routing-filter">
+          <button type="button" class="tab active" data-filter="all">Все</button>
+          <button type="button" class="tab" data-filter="active">Активные</button>
+          <button type="button" class="tab" data-filter="inactive">Отключённые</button>
+        </div>
+
+        <div id="routing-links-list" class="links-list"></div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Модальное окно: Создание пользователя -->
+  <div id="modal-new-user" class="modal-backdrop hidden">
+    <form id="new-user-form" class="modal modal-lg card">
+      <div class="modal-header">
+        <h3>Новый пользователь</h3>
+        <button type="button" class="icon-btn" data-close-modal="modal-new-user">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-grid">
+          <div class="field">
+            <label for="new-name">Имя пользователя *</label>
+            <input id="new-name" type="text" placeholder="Например: Алексей" required />
+          </div>
+          <div class="field">
+            <label for="new-profile-title">Заголовок профиля (опционально)</label>
+            <input id="new-profile-title" type="text" placeholder="По умолчанию из настроек" />
+          </div>
+          <div class="field">
+            <label for="new-expires">Срок действия (опционально)</label>
+            <input id="new-expires" type="datetime-local" />
+          </div>
+          <div class="field">
+            <label for="new-token">Токен (пусто = автогенерация)</label>
+            <input id="new-token" type="text" placeholder="Автоматически" />
+          </div>
+          <div class="field field-full">
+            <label for="new-note">Заметка</label>
+            <input id="new-note" type="text" placeholder="Например: @username" />
+          </div>
+          <div class="field field-full">
+            <div class="profiles-header">
+              <label>Профили подписки (необязательно)</label>
+              <span class="scheme-hint">
+                Можно добавить любую схему (<code>vless://</code>, <code>hysteria2://</code>,
+                <code>mierus://</code>, <code>anytls://</code>, <code>rawline://</code>,
+                <code>vmess://</code>, <code>trojan://</code>, <code>ss://</code> или любой
+                <code>protocol://...</code>)
+              </span>
+            </div>
+            <div id="new-profile-fields" class="profile-fields-list"></div>
+            <div class="profile-fields-actions">
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-new-add-field">
+                + Добавить поле профиля
+              </button>
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-new-toggle-import">
+                Вставить списком
+              </button>
+            </div>
+            <div id="new-import-box" class="import-box hidden">
+              <textarea
+                id="new-import-text"
+                rows="4"
+                class="mono-textarea"
+                placeholder="Вставьте несколько ссылок — каждая автоматически превратится в отдельное поле"
+              ></textarea>
+              <div class="btn-group">
+                <button type="button" class="btn btn-secondary btn-xs" id="btn-new-apply-import">
+                  Разбить по полям
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <p id="new-user-error" class="form-error hidden"></p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-ghost" data-close-modal="modal-new-user">Отмена</button>
+        <button type="submit" class="btn btn-primary">Создать</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Модальное окно: Добавление профилей (пользователю или в маршрутизацию) -->
+  <div id="modal-add-links" class="modal-backdrop hidden">
+    <form id="add-links-form" class="modal modal-lg card">
+      <div class="modal-header">
+        <h3 id="add-links-modal-title">Добавить профили пользователю</h3>
+        <button type="button" class="icon-btn" data-close-modal="modal-add-links">&times;</button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="add-links-scope" value="user" />
+        <div class="field">
+          <div class="profiles-header">
+            <label>Профили (каждый профиль в отдельном поле)</label>
+            <span class="scheme-hint">
+              Можно добавить любую схему: <code>vless://</code>, <code>hysteria2://</code>,
+              <code>mierus://</code>, <code>anytls://</code>, <code>rawline://</code>,
+              <code>vmess://</code>, <code>trojan://</code>, <code>ss://</code> или любой
+              <code>protocol://...</code>
+            </span>
+          </div>
+          <div id="add-profile-fields" class="profile-fields-list"></div>
+          <div class="profile-fields-actions">
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-add-more-field">
+              + Добавить поле профиля
+            </button>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-add-toggle-import">
+              Вставить списком
+            </button>
+          </div>
+          <div id="add-import-box" class="import-box hidden">
+            <textarea
+              id="add-import-text"
+              rows="4"
+              class="mono-textarea"
+              placeholder="Вставьте несколько ссылок — каждая автоматически превратится в отдельное поле"
+            ></textarea>
+            <div class="btn-group">
+              <button type="button" class="btn btn-secondary btn-xs" id="btn-add-apply-import">
+                Разбить по полям
+              </button>
+            </div>
+          </div>
+        </div>
+        <div class="field">
+          <label class="radio-row">
+            <input type="radio" name="add-mode" value="append" checked />
+            <span>Добавить в конец текущего списка</span>
+          </label>
+          <label class="radio-row">
+            <input type="radio" name="add-mode" value="replace" />
+            <span>Заменить весь текущий список пользователя</span>
+          </label>
+        </div>
+        <p id="add-links-error" class="form-error hidden"></p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-ghost" data-close-modal="modal-add-links">Отмена</button>
+        <button type="submit" class="btn btn-primary">Сохранить профили</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Модальное окно: Добавление JSON-профиля (Xray JSON / rawline JSON) -->
+  <div id="modal-add-json" class="modal-backdrop hidden">
+    <form id="add-json-form" class="modal modal-lg card">
+      <div class="modal-header">
+        <h3 id="add-json-modal-title">Добавить JSON-профиль</h3>
+        <button type="button" class="icon-btn" data-close-modal="modal-add-json">&times;</button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="add-json-scope" value="routing" />
+        <div class="scheme-hint">
+          Вставьте JSON-конфиг формата <strong>Xray</strong> или <strong>Sing-box</strong> (можно сохранить как
+          обычный JSON, либо упаковать в <code>rawline://add/</code> для Happ), а также готовый
+          JSON для <code>mrtt</code> / <code>wdttplus</code> / <code>masterdns</code>.
+        </div>
+        <div class="form-grid">
+          <div class="field">
+            <label for="add-json-label">Название профиля (опционально)</label>
+            <input
+              id="add-json-label"
+              type="text"
+              placeholder="Пусто = из remarks / name / tag в JSON"
+            />
+          </div>
+          <div class="field">
+            <label for="add-json-mode">Формат профиля</label>
+            <select id="add-json-mode">
+              <option value="auto">Авто (Xray JSON / Sing-box JSON / rawline)</option>
+              <option value="xray-json">Обычный Xray JSON</option>
+              <option value="singbox-json">Обычный Sing-box JSON</option>
+              <option value="rawline-xray">Xray JSON → rawline (xrayfullconfig для Happ)</option>
+              <option value="raw">Прямой rawline JSON (mrtt / wdttplus / masterdns)</option>
+            </select>
+          </div>
+        </div>
+        <div class="field">
+          <div class="profile-fields-actions">
+            <label for="add-json-input">JSON конфига *</label>
+            <div class="btn-group">
+              <label class="btn btn-secondary btn-xs file-pick-btn">
+                Загрузить .json файл
+                <input type="file" id="add-json-file" accept=".json,application/json" hidden />
+              </label>
+              <button type="button" class="btn btn-ghost btn-xs" id="btn-format-json">
+                Проверить и отформатировать JSON
+              </button>
+            </div>
+          </div>
+          <div id="add-json-dropzone" class="json-dropzone">
+            <textarea
+              id="add-json-input"
+              rows="13"
+              class="mono-textarea"
+              placeholder='Вставьте JSON или перетащите сюда .json файл&#10;{&#10;  "burstObservatory": { ... },&#10;  "outbounds": [ ... ],&#10;  "remarks": "Автовыбор ..."&#10;}'
+              required
+            ></textarea>
+          </div>
+        </div>
+        <div class="field">
+          <label class="radio-row">
+            <input type="radio" name="add-json-append-mode" value="append" checked />
+            <span>Добавить в конец текущего списка</span>
+          </label>
+          <label class="radio-row">
+            <input type="radio" name="add-json-append-mode" value="replace" />
+            <span>Заменить весь текущий список</span>
+          </label>
+        </div>
+        <p id="add-json-error" class="form-error hidden"></p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-ghost" data-close-modal="modal-add-json">Отмена</button>
+        <button type="submit" class="btn btn-primary">Конвертировать и сохранить</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Модальное окно: Редактирование ссылки -->
+  <div id="modal-edit-link" class="modal-backdrop hidden">
+    <form id="edit-link-form" class="modal card">
+      <div class="modal-header">
+        <h3>Редактировать ссылку</h3>
+        <button type="button" class="icon-btn" data-close-modal="modal-edit-link">&times;</button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="edit-link-id" />
+        <input type="hidden" id="edit-link-scope" value="user" />
+        <div class="field">
+          <label for="edit-link-label">Название в панели</label>
+          <input id="edit-link-label" type="text" />
+        </div>
+        <div class="field">
+          <label for="edit-link-url">URI профиля (можно любую схему: <code>protocol://...</code>)</label>
+          <textarea id="edit-link-url" rows="5" required></textarea>
+        </div>
+        <p id="edit-link-error" class="form-error hidden"></p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-ghost" data-close-modal="modal-edit-link">Отмена</button>
+        <button type="submit" class="btn btn-primary">Сохранить</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Модальное окно: Просмотр/редактор JSON -->
+  <div id="modal-rawline" class="modal-backdrop hidden">
+    <form id="rawline-form" class="modal modal-lg card">
+      <div class="modal-header">
+        <h3 id="rawline-modal-title">Редактор JSON-профиля</h3>
+        <button type="button" class="icon-btn" data-close-modal="modal-rawline">&times;</button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="rawline-link-id" />
+        <input type="hidden" id="rawline-link-scope" value="user" />
+        <input type="hidden" id="rawline-link-kind" value="rawline" />
+        <div class="field">
+          <label for="rawline-json">Основной JSON-профиль</label>
+          <textarea id="rawline-json" rows="12" class="mono-textarea" required></textarea>
+        </div>
+        <div id="rawline-xray-wrapper" class="field hidden">
+          <label for="rawline-xray-json">Вложенный Xray Config (<code>config</code> внутри xrayfullconfig)</label>
+          <textarea id="rawline-xray-json" rows="12" class="mono-textarea"></textarea>
+        </div>
+        <p id="rawline-error" class="form-error hidden"></p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-ghost" data-close-modal="modal-rawline">Закрыть</button>
+        <button type="submit" class="btn btn-primary">Сохранить</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Модальное окно: Предпросмотр отдаваемой подписки -->
+  <div id="modal-preview" class="modal-backdrop hidden">
+    <div class="modal modal-lg card">
+      <div class="modal-header">
+        <h3>Предпросмотр ответа подписки</h3>
+        <button type="button" class="icon-btn" data-close-modal="modal-preview">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="filter-tabs" id="preview-format-tabs">
+          <button type="button" class="tab active" data-preview-format="">Авто (по умолчанию)</button>
+          <button type="button" class="tab" data-preview-format="raw">Plain-text</button>
+          <button type="button" class="tab" data-preview-format="base64">Base64</button>
+          <button type="button" class="tab" data-preview-format="xray">Xray JSON</button>
+          <button type="button" class="tab" data-preview-format="singbox">Sing-box JSON</button>
+          <button type="button" class="tab" data-preview-format="clash">Clash YAML</button>
+        </div>
+        <p id="preview-meta" class="muted small"></p>
+        <pre id="preview-headers" class="code-box"></pre>
+        <textarea id="preview-body" rows="12" class="mono-textarea" readonly></textarea>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-primary" data-close-modal="modal-preview">Закрыть</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Модальное окно: Глобальные настройки -->
+  <div id="modal-settings" class="modal-backdrop hidden">
+    <form id="settings-form" class="modal card">
+      <div class="modal-header">
+        <h3>Глобальные настройки подписки</h3>
+        <button type="button" class="icon-btn" data-close-modal="modal-settings">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="field">
+          <label for="set-title">Название подписки по умолчанию (Profile-Title)</label>
+          <input id="set-title" type="text" placeholder="VPN Subscription" />
+        </div>
+        <div class="field">
+          <label for="set-interval">Интервал автообновления в клиенте, часов</label>
+          <input id="set-interval" type="number" min="1" max="720" required />
+        </div>
+        <div class="field">
+          <label for="set-support">Ссылка поддержки (Support-Url)</label>
+          <input id="set-support" type="url" placeholder="https://t.me/..." />
+        </div>
+        <div class="field">
+          <label for="set-webpage">Веб-страница профиля (Profile-Web-Page-Url)</label>
+          <input id="set-webpage" type="url" placeholder="https://..." />
+        </div>
+        <div class="field">
+          <label for="set-announce">Объявление в клиенте (Announce)</label>
+          <input id="set-announce" type="text" placeholder="Необязательно" />
+        </div>
+        <div class="field">
+          <label for="set-expired">Поведение для отключённых / истёкших подписок</label>
+          <select id="set-expired">
+            <option value="http_403">Возвращать HTTP 403 (отказ доступа)</option>
+            <option value="empty">Возвращать пустой список (HTTP 200 + статус в заголовках)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="set-routing-position">Позиция общих ссылок маршрутизации</label>
+          <select id="set-routing-position">
+            <option value="after">В конце подписки (после серверов пользователя)</option>
+            <option value="before">В начале подписки (до серверов пользователя)</option>
+          </select>
+        </div>
+        <p id="settings-error" class="form-error hidden"></p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-ghost" data-close-modal="modal-settings">Отмена</button>
+        <button type="submit" class="btn btn-primary">Сохранить настройки</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Модальное окно: QR-код подписки -->
+  <div id="modal-qr" class="modal-backdrop hidden">
+    <div class="modal card">
+      <div class="modal-header">
+        <h3>QR-код подписки</h3>
+        <button type="button" class="icon-btn" data-close-modal="modal-qr">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="filter-tabs" id="qr-format-tabs">
+          <button type="button" class="tab active" data-qr-format="">Основная</button>
+          <button type="button" class="tab" data-qr-format="base64">Base64</button>
+          <button type="button" class="tab" data-qr-format="singbox">Sing-box</button>
+          <button type="button" class="tab" data-qr-format="clash">Clash</button>
+          <button type="button" class="tab" data-qr-format="xray">Xray JSON</button>
+        </div>
+        <div id="qr-image-box" class="qr-modal-box"></div>
+        <code id="qr-url-text" class="sub-url-text"></code>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" id="btn-qr-copy">Копировать URL</button>
+        <button type="button" class="btn btn-primary" data-close-modal="modal-qr">Закрыть</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Модальное окно: Клонирование профилей от другого пользователя -->
+  <div id="modal-clone" class="modal-backdrop hidden">
+    <form id="clone-form" class="modal card">
+      <div class="modal-header">
+        <h3>Клонировать профили от пользователя</h3>
+        <button type="button" class="icon-btn" data-close-modal="modal-clone">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="field">
+          <label for="clone-source-user">От какого пользователя скопировать *</label>
+          <select id="clone-source-user" required></select>
+        </div>
+        <div class="form-grid">
+          <div class="field">
+            <label for="clone-find">Найти в ссылках (опционально)</label>
+            <input id="clone-find" type="text" placeholder="Например: старый UUID" />
+          </div>
+          <div class="field">
+            <label for="clone-replace">Заменить на (опционально)</label>
+            <input id="clone-replace" type="text" placeholder="Например: новый UUID" />
+          </div>
+        </div>
+        <div class="field">
+          <label class="radio-row">
+            <input type="radio" name="clone-mode" value="append" checked />
+            <span>Добавить в конец списка</span>
+          </label>
+          <label class="radio-row">
+            <input type="radio" name="clone-mode" value="replace" />
+            <span>Заменить текущий список профилей</span>
+          </label>
+        </div>
+        <p id="clone-error" class="form-error hidden"></p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-ghost" data-close-modal="modal-clone">Отмена</button>
+        <button type="submit" class="btn btn-primary">Клонировать</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Модальное окно: Поиск и замена по ссылкам -->
+  <div id="modal-replace" class="modal-backdrop hidden">
+    <form id="replace-form" class="modal modal-lg card">
+      <div class="modal-header">
+        <h3>Массовый поиск и замена по ссылкам</h3>
+        <button type="button" class="icon-btn" data-close-modal="modal-replace">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="field">
+          <label for="replace-scope">Область замены</label>
+          <select id="replace-scope">
+            <option value="all">Все ссылки (все пользователи + маршрутизация)</option>
+            <option value="users">Только все пользователи</option>
+            <option value="routing">Только общая маршрутизация</option>
+            <option value="user">Только текущий выбранный пользователь</option>
+          </select>
+        </div>
+        <div class="form-grid">
+          <div class="field">
+            <label for="replace-find">Найти подстроку *</label>
+            <input id="replace-find" type="text" placeholder="Например: old.domain.ru" required />
+          </div>
+          <div class="field">
+            <label for="replace-with">Заменить на</label>
+            <input id="replace-with" type="text" placeholder="Например: new.domain.ru" />
+          </div>
+        </div>
+        <div id="replace-preview-box" class="hidden">
+          <p class="muted small" id="replace-preview-summary"></p>
+          <pre id="replace-preview-list" class="code-box"></pre>
+        </div>
+        <p id="replace-error" class="form-error hidden"></p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-ghost" data-close-modal="modal-replace">Отмена</button>
+        <button type="button" class="btn btn-secondary" id="btn-replace-dry">Проверить совпадения</button>
+        <button type="submit" class="btn btn-primary">Выполнить замену</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Модальное окно: Экспорт / импорт полного бэкапа -->
+  <div id="modal-backup" class="modal-backdrop hidden">
+    <form id="backup-form" class="modal card">
+      <div class="modal-header">
+        <h3>Резервная копия базы</h3>
+        <button type="button" class="icon-btn" data-close-modal="modal-backup">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="field">
+          <label>Экспорт</label>
+          <button type="button" class="btn btn-primary" id="btn-download-backup">
+            Скачать полный бэкап (.json)
+          </button>
+          <span class="muted small">
+            Включает всех пользователей, их ссылки, общую маршрутизацию, устройства и настройки.
+          </span>
+        </div>
+        <hr class="divider" />
+        <div class="field">
+          <label for="backup-file-input">Восстановление из файла (.json)</label>
+          <input type="file" id="backup-file-input" accept=".json,application/json" />
+        </div>
+        <div class="field">
+          <label class="radio-row">
+            <input type="radio" name="backup-mode" value="merge" checked />
+            <span>Добавить только отсутствующих пользователей и маршрутизацию (безопасно)</span>
+          </label>
+          <label class="radio-row">
+            <input type="radio" name="backup-mode" value="replace" />
+            <span>Полностью заменить текущую базу данными из бэкапа</span>
+          </label>
+        </div>
+        <p id="backup-error" class="form-error hidden"></p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-ghost" data-close-modal="modal-backup">Закрыть</button>
+        <button type="submit" class="btn btn-secondary">Восстановить из файла</button>
+      </div>
+    </form>
+  </div>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

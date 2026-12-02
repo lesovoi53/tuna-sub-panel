@@ -1,0 +1,9 @@
+# Скопируйте этот файл в .dev.vars для локальной разработки (`npm run dev`).
+# В продакшене задайте секреты командами:
+#   npx wrangler secret put ADMIN_USERNAME   (необязательно)
+#   npx wrangler secret put ADMIN_PASSWORD
+#   npx wrangler secret put JWT_SECRET
+
+ADMIN_USERNAME=admin
+ADMIN_PASSWORD=change-me-strong-password
+JWT_SECRET=change-me-random-64-char-secret-string

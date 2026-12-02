@@ -1,0 +1,9 @@
+node_modules/
+.wrangler/
+.dev.vars
+wrangler.toml
+wrangler.toml.bak-*
+dist/
+.DS_Store
+Thumbs.db
+*backup*.json
